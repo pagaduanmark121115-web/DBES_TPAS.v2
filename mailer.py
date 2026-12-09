@@ -36,15 +36,34 @@ def _deliver(msg):
     password = get_secret("SMTP_PASSWORD").replace(" ", "").strip()
     sender = (get_secret("SMTP_FROM") or user).strip()
     msg["From"] = sender
-    if port == 465:
-        with smtplib.SMTP_SSL(host, port, timeout=20) as smtp:
-            smtp.login(user, password)
-            smtp.send_message(msg)
-    else:
-        with smtplib.SMTP(host, port, timeout=20) as smtp:
-            smtp.starttls()
-            smtp.login(user, password)
-            smtp.send_message(msg)
+
+    def attempt(p):
+        if p == 465:
+            with smtplib.SMTP_SSL(host, p, timeout=20) as smtp:
+                smtp.login(user, password)
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(host, p, timeout=20) as smtp:
+                smtp.ehlo()
+                smtp.starttls()
+                smtp.ehlo()
+                smtp.login(user, password)
+                smtp.send_message(msg)
+
+    # If the server drops the connection on the chosen port, try the other
+    # standard port (587 <-> 465) before giving up.
+    other = 465 if port != 465 else 587
+    try:
+        attempt(port)
+    except (smtplib.SMTPServerDisconnected, ConnectionError, TimeoutError, OSError) as first:
+        try:
+            attempt(other)
+        except smtplib.SMTPAuthenticationError:
+            raise
+        except Exception as second:
+            raise RuntimeError(
+                f"Port {port} failed ({type(first).__name__}: {first}); "
+                f"port {other} failed ({type(second).__name__}: {second})") from second
 
 
 def send_code(to_address, code, teacher_name):
