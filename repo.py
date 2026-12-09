@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import time
 from datetime import date, datetime
@@ -126,6 +127,17 @@ def list_evaluations(db):
         "ORDER BY e.sy DESC, e.school, e.teacher_name, e.subjects")
 
 
+def section_options(ev):
+    """The sections the administrator listed for this teacher (comma separated)."""
+    seen, options = set(), []
+    for part in re.split(r"[,;\n]", ev.get("sections") or ""):
+        part = " ".join(part.split())
+        if part and part.lower() not in seen:
+            seen.add(part.lower())
+            options.append(part)
+    return options
+
+
 def get_evaluation_by_token(db, token):
     rows = db.query("SELECT * FROM evaluations WHERE token=?", (token,))
     return rows[0] if rows else None
@@ -188,19 +200,26 @@ def verify_otp(db, evaluation_id, voter, code, pepper, now=None):
 
 # ------------------------------------------------------------- responses ----
 def submit_response(db, evaluation_id, voter, scores, comment_strategy="",
-                    comment_classroom=""):
+                    comment_classroom="", section=""):
     """Record one student's Form 6. The submission marker (who) and the
     answers (what) are stored in separate, unlinked rows."""
     if not form6.valid_scores(scores):
         raise ValueError("All 28 items must be rated from 1 to 5.")
-    ev = db.query("SELECT is_open FROM evaluations WHERE id=?", (evaluation_id,))
+    ev = db.query("SELECT is_open, sections FROM evaluations WHERE id=?",
+                  (evaluation_id,))
     if not ev or not ev[0]["is_open"]:
         raise EvaluationClosed()
+    options = section_options(ev[0])
+    section = " ".join((section or "").split())
+    if options and section not in options:
+        raise ValueError("Please choose your section.")
+    if not options:
+        section = ""
     today = date.today().isoformat()
     try:
         sub_id = db.insert(
-            "INSERT INTO submissions (evaluation_id, voter_hash, submitted_on) "
-            "VALUES (?, ?, ?)", (evaluation_id, voter, today))
+            "INSERT INTO submissions (evaluation_id, voter_hash, submitted_on, "
+            "section) VALUES (?, ?, ?, ?)", (evaluation_id, voter, today, section))
     except dbmod.IntegrityError as exc:
         raise AlreadySubmitted() from exc
     try:
@@ -212,6 +231,18 @@ def submit_response(db, evaluation_id, voter, scores, comment_strategy="",
     except Exception:
         db.execute("DELETE FROM submissions WHERE id=?", (sub_id,))  # let them retry
         raise
+
+
+def section_counts(db, ev):
+    """[(section, number of students who rated)] for the administrator only.
+    Comes from the 'who rated' markers, which are not linked to the answers."""
+    rows = db.query("SELECT section, COUNT(*) AS n FROM submissions "
+                    "WHERE evaluation_id=? GROUP BY section", (ev["id"],))
+    counts = {r["section"]: r["n"] for r in rows}
+    result = [(opt, counts.pop(opt, 0)) for opt in section_options(ev)]
+    for name, n in counts.items():  # old sections or answers without a section
+        result.append((name or "(not recorded)", n))
+    return result
 
 
 def _parse(row):

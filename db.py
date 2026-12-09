@@ -50,6 +50,7 @@ SCHEMA = [
         evaluation_id INTEGER NOT NULL,
         voter_hash TEXT NOT NULL,
         submitted_on TEXT NOT NULL,
+        section TEXT NOT NULL DEFAULT '',
         UNIQUE (evaluation_id, voter_hash)
     )""",
     # The anonymous answers: JSON list of 28 scores + verbatim comments.
@@ -195,12 +196,21 @@ class TursoDB:
         self._pipeline([(stmt, ()) for stmt in SCHEMA])
 
 
+def _migrate(db):
+    """Adds columns introduced after the first release to existing databases."""
+    try:
+        db.query("SELECT section FROM submissions LIMIT 1")
+    except Exception:
+        db.execute("ALTER TABLE submissions ADD COLUMN section TEXT NOT NULL DEFAULT ''")
+
+
 def make_db(url=None, token=None, local_path="dbes_tpas_local.db"):
     if url and token:
         db = TursoDB(url, token)
     else:
         db = SqliteDB(local_path)
     db.init_schema()
+    _migrate(db)
     return db
 
 
