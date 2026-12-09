@@ -39,9 +39,34 @@ def render(db, token):
 
     voter = st.session_state.get(key("voter"))
     if not voter:
-        _verify_step(db, ev, key)
+        if repo.verification_required(db):
+            _verify_step(db, ev, key)
+        else:
+            _email_only_step(db, ev, key)
     else:
         _form_step(db, ev, voter, key)
+
+
+# ------------------------------------------ step 1 (no code): email only ----
+def _email_only_step(db, ev, key):
+    st.info(
+        "Please type your email address. Each email address can evaluate a "
+        "teacher **only once**. Your email is **not saved** with your answers, "
+        "and your teacher will never see who rated them."
+    )
+    email = st.text_input("Your email address", key=key("email_in"))
+    if st.button("Continue", key=key("continue")):
+        normalized = security.normalize_email(email)
+        if not normalized:
+            st.error("Please enter a valid email address.")
+            return
+        voter = security.voter_hash(repo.get_pepper(db), normalized, ev["id"])
+        if repo.has_submitted(db, ev["id"], voter):
+            st.warning("This email address has already been used to evaluate "
+                       "this teacher. Each student can rate a teacher only once.")
+            return
+        st.session_state[key("voter")] = voter
+        st.rerun()
 
 
 # --------------------------------------------------------- step 1: email ----

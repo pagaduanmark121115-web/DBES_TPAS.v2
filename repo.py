@@ -43,6 +43,16 @@ def set_setting(db, key, value):
     )
 
 
+def verification_required(db):
+    """True = students must verify their email with a code.
+    False (the default) = students only type their email address."""
+    return get_setting(db, "require_verification", "0") == "1"
+
+
+def set_verification_required(db, required):
+    set_setting(db, "require_verification", "1" if required else "0")
+
+
 def get_pepper(db):
     """Secret used to hash emails; created once and then kept forever.
     (Changing it would let students rate again, so never delete it.)"""

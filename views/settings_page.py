@@ -26,6 +26,21 @@ def render(db):
             repo.set_setting(db, "default_sy", default_sy.strip())
             st.success("Saved.")
 
+    st.subheader("Email check for students")
+    required = repo.verification_required(db)
+    opt_off = "Students only type their email address (no code). One rating per email per teacher."
+    opt_on = "Students must verify their email with a code sent to them."
+    choice = st.radio("When students evaluate a teacher:", [opt_off, opt_on],
+                      index=1 if required else 0)
+    st.caption("Without a code, nothing proves the email belongs to the student, so "
+               "a student could use a made-up or a classmate's email to rate more "
+               "than once. Use the respondent counts per section on the Results "
+               "page to check the numbers.")
+    if st.button("Save email check setting"):
+        repo.set_verification_required(db, choice == opt_on)
+        st.success("Saved.")
+        st.rerun()
+
     st.subheader("System status")
     st.write(f"**Database:** {db.kind}")
     if db.kind != "Turso":
@@ -37,9 +52,12 @@ def render(db):
         st.warning("Email service is not configured. Testing mode is ON: the "
                    "verification code is shown on screen. Turn DEV_SHOW_CODE off "
                    "before real use.")
-    else:
+    elif repo.verification_required(db):
         st.error("Email service is not configured: students cannot verify. "
-                 "Add the SMTP settings to your secrets.")
+                 "Add the SMTP settings to your secrets, or switch off the code "
+                 "check above.")
+    else:
+        st.write("**Email service:** not needed (code check is off)")
 
     if mailer.is_configured():
         with st.form("test_mail"):

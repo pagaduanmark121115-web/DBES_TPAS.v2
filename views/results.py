@@ -15,6 +15,9 @@ def _fmt(mean):
 
 def render(db):
     st.header("Results")
+    if not repo.verification_required(db):
+        st.caption("Note: the email code check is OFF, so respondents are not "
+                   "verified. Compare the respondent counts with your class lists.")
     evaluations = repo.list_evaluations(db)
     if not evaluations:
         st.info("No teachers yet.")
