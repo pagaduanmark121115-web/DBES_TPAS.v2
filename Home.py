@@ -10,11 +10,13 @@ st.set_page_config(page_title="DBES TPAS Form 6", page_icon="\U0001F4DD",
 
 import auth  # noqa: E402
 import db as dbmod  # noqa: E402
+import styles  # noqa: E402
 from views import evaluate, results, settings_page, teachers  # noqa: E402
 
 database = dbmod.get_db()
 
 token = st.query_params.get("t")
+styles.inject(student=bool(token))
 if token:
     evaluate.render(database, token)
     st.stop()
