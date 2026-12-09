@@ -6,6 +6,7 @@ database code lives here so it can be tested on its own.
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 
 # ---------------------------------------------------------------- scale ----
@@ -176,6 +177,59 @@ def compute_results(responses):
         "overall_interpretation": interpret(overall),
         "comments": comments,
     }
+
+
+# ------------------------------------------------------ comment quality ----
+COMMENT_MIN_WORDS = 5
+COMMENT_MIN_CHARS = 25
+COMMENT_HELP = ("Please write a complete sentence that makes sense "
+                f"(at least {COMMENT_MIN_WORDS} words), for example: "
+                "\"The teacher explains the lessons clearly and gives good examples.\"")
+
+_WORD_RE = re.compile(r"[^\W\d_]+(?:['\u2019-][^\W\d_]+)*")
+_KEYBOARD_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
+_MASH_4 = ("asdf", "qwer", "zxcv", "hjkl", "uiop", "fghj")
+
+
+def _keyboard_mash(word):
+    w = word.lower()
+    if any(m in w for m in _MASH_4):
+        return True
+    for row in _KEYBOARD_ROWS:
+        for r in (row, row[::-1]):
+            for i in range(len(r) - 4):
+                if r[i:i + 5] in w:
+                    return True
+    return False
+
+
+def check_comment(text):
+    """Is this comment a real attempt at a sentence? Returns (ok, message).
+
+    It cannot judge meaning, but it rejects one-word answers, repeated words
+    or letters, keyboard mashing, numbers/symbols and vowel-less gibberish.
+    """
+    text = " ".join((text or "").split())
+    words = _WORD_RE.findall(text)
+    if len(text) < COMMENT_MIN_CHARS or len(words) < COMMENT_MIN_WORDS:
+        return False, COMMENT_HELP
+    letters = sum(ch.isalpha() for ch in text)
+    if letters < 0.7 * len(text.replace(" ", "")):
+        return False, "Please use words, not numbers or symbols. " + COMMENT_HELP
+    if len({w.lower() for w in words}) < 4:
+        return False, "Please do not repeat the same words. " + COMMENT_HELP
+    if re.search(r"(.)\1{3,}", text.lower()):
+        return False, "Please check your typing. " + COMMENT_HELP
+    vowelless = 0
+    for w in words:
+        lw = w.lower()
+        if _keyboard_mash(lw) or re.search(r"[^aeiouy\W\d_]{6,}", lw):
+            return False, "Some words do not look like real words. " + COMMENT_HELP
+        if len(lw) >= 3 and not re.search(r"[aeiouy]", lw):
+            vowelless += 1
+    if vowelless > 0.25 * len(words):
+        return False, "Some words do not look like real words. " + COMMENT_HELP
+    return True, ""
 
 
 def default_sy(today=None):

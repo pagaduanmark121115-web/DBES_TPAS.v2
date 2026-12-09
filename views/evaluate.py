@@ -139,6 +139,7 @@ def _deliver_code(address, code, ev, voter, key):
 def _form_step(db, ev, voter, key):
     st.success("Email verified.")
     st.markdown(
+        "**All items and both comments are required.**  \n"
         "Indicate agreement or disagreement with each of the following statements "
         "using this scale:  \n"
         + " &nbsp;·&nbsp; ".join(f"**{v}** - {label}" for v, label in form6.SCALE)
@@ -156,9 +157,11 @@ def _form_step(db, ev, voter, key):
         answers = _render_items(key)
 
         st.subheader(form6.COMMENT_HEADING)
-        c_strategy = st.text_area("Teaching Strategy", max_chars=1500,
+        st.caption("Both boxes are required. Write each comment as a complete "
+                   "sentence that makes sense.")
+        c_strategy = st.text_area("Teaching Strategy (required)", max_chars=1500,
                                   key=key("c_strategy"))
-        c_classroom = st.text_area("Classroom Management", max_chars=1500,
+        c_classroom = st.text_area("Classroom Management (required)", max_chars=1500,
                                    key=key("c_classroom"))
         submitted = st.form_submit_button("Submit evaluation", type="primary")
 
@@ -171,6 +174,16 @@ def _form_step(db, ev, voter, key):
     if missing:
         st.error("Please rate every item. Not yet answered: "
                  + ", ".join(str(n) for n in missing))
+        return
+    problems = []
+    for label, text in (("Teaching Strategy", c_strategy),
+                        ("Classroom Management", c_classroom)):
+        ok, message = form6.check_comment(text)
+        if not ok:
+            problems.append(f"**{label}:** {message}")
+    if problems:
+        st.error("Please fix your comments before submitting.\n\n"
+                 + "\n\n".join(problems))
         return
     scores = [answers[no] for no in range(1, form6.N_ITEMS + 1)]
     try:
