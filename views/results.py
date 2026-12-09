@@ -105,3 +105,4 @@ def render(db):
             {"Scale": f"{v} - {label}", "Range of mean": f"{lo:.2f} - {hi:.2f}"}
             for (v, label), (lo, hi, _l) in zip(form6.SCALE, form6.INTERPRETATION)
         ]), hide_index=True)
+        
