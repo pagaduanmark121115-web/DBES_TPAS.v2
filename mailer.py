@@ -63,7 +63,9 @@ def _deliver(msg):
         except Exception as second:
             raise RuntimeError(
                 f"Port {port} failed ({type(first).__name__}: {first}); "
-                f"port {other} failed ({type(second).__name__}: {second})") from second
+                f"port {other} failed ({type(second).__name__}: {second}). "
+                f"Settings read: host='{host}', user='{user}', "
+                f"password length={len(password)}") from second
 
 
 def send_code(to_address, code, teacher_name):
