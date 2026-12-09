@@ -1,6 +1,7 @@
 """Public student page: verify email, then rate the teacher (Form 6)."""
 from __future__ import annotations
 
+import logging
 import secrets
 
 import streamlit as st
@@ -100,6 +101,7 @@ def _deliver_code(address, code, ev, voter, key):
     except mailer.MailNotConfigured:
         st.error("The email service is not set up yet. Please inform HR.")
     except Exception:
+        logging.getLogger("dbes_tpas").exception("Verification email failed")
         st.error("The verification email could not be sent. Please check the "
                  "address and try again, or inform HR.")
     else:
@@ -117,7 +119,15 @@ def _form_step(db, ev, voter, key):
         + " &nbsp;·&nbsp; ".join(f"**{v}** - {label}" for v, label in form6.SCALE)
     )
 
+    options = repo.section_options(ev)
     with st.form(key("form6")):
+        section = None
+        if options:
+            section = st.radio(
+                "Your section (choose one)", options, index=None, horizontal=True,
+                key=key("section"),
+                help="Used only to count how many students per section answered. "
+                     "It is not shown to your teacher.")
         answers = _render_items(key)
 
         st.subheader(form6.COMMENT_HEADING)
@@ -129,6 +139,9 @@ def _form_step(db, ev, voter, key):
 
     if not submitted:
         return
+    if options and section is None:
+        st.error("Please choose your section.")
+        return
     missing = [no for no in range(1, form6.N_ITEMS + 1) if answers.get(no) is None]
     if missing:
         st.error("Please rate every item. Not yet answered: "
@@ -136,7 +149,8 @@ def _form_step(db, ev, voter, key):
         return
     scores = [answers[no] for no in range(1, form6.N_ITEMS + 1)]
     try:
-        repo.submit_response(db, ev["id"], voter, scores, c_strategy, c_classroom)
+        repo.submit_response(db, ev["id"], voter, scores, c_strategy, c_classroom,
+                             section=section or "")
     except repo.AlreadySubmitted:
         st.warning("You have already evaluated this teacher.")
         st.session_state[key("done")] = True

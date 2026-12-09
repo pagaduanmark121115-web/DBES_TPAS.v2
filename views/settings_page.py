@@ -41,6 +41,21 @@ def render(db):
         st.error("Email service is not configured: students cannot verify. "
                  "Add the SMTP settings to your secrets.")
 
+    if mailer.is_configured():
+        with st.form("test_mail"):
+            to = st.text_input("Send a test email to (your own address)")
+            go_mail = st.form_submit_button("Send test email")
+        if go_mail:
+            if not to.strip():
+                st.error("Please type an email address.")
+            else:
+                try:
+                    mailer.send_test(to.strip())
+                except Exception as exc:  # shown to the administrator only
+                    st.error(f"Sending failed: {type(exc).__name__}: {exc}")
+                else:
+                    st.success("Test email sent. Check the inbox (and spam folder).")
+
     st.subheader("Change password")
     with st.form("change_pw", clear_on_submit=True):
         current = st.text_input("Current password", type="password")
