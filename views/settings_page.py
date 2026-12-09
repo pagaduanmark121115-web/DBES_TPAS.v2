@@ -1,0 +1,61 @@
+"""Admin page: app address, default school year, email status, password."""
+from __future__ import annotations
+
+import streamlit as st
+
+import form6
+import mailer
+import repo
+import security
+
+
+def render(db):
+    st.header("Settings")
+
+    st.subheader("App address and school year")
+    with st.form("settings"):
+        base_url = st.text_input(
+            "Web address of this app (used to build student links)",
+            value=repo.get_setting(db, "base_url", ""),
+            placeholder="https://your-app-name.streamlit.app")
+        default_sy = st.text_input(
+            "Default school year", value=repo.get_setting(db, "default_sy",
+                                                          form6.default_sy()))
+        if st.form_submit_button("Save"):
+            repo.set_setting(db, "base_url", base_url.strip())
+            repo.set_setting(db, "default_sy", default_sy.strip())
+            st.success("Saved.")
+
+    st.subheader("System status")
+    st.write(f"**Database:** {db.kind}")
+    if db.kind != "Turso":
+        st.warning("Running on a local test file. Add TURSO_DATABASE_URL and "
+                   "TURSO_AUTH_TOKEN to your secrets to use Turso.")
+    if mailer.is_configured():
+        st.write("**Email service:** configured")
+    elif mailer.dev_show_code():
+        st.warning("Email service is not configured. Testing mode is ON: the "
+                   "verification code is shown on screen. Turn DEV_SHOW_CODE off "
+                   "before real use.")
+    else:
+        st.error("Email service is not configured: students cannot verify. "
+                 "Add the SMTP settings to your secrets.")
+
+    st.subheader("Change password")
+    with st.form("change_pw", clear_on_submit=True):
+        current = st.text_input("Current password", type="password")
+        new1 = st.text_input("New password (at least 8 characters)", type="password")
+        new2 = st.text_input("Confirm new password", type="password")
+        go = st.form_submit_button("Change password")
+    if go:
+        user = st.session_state.get("admin_user")
+        admin = repo.get_admin(db, user)
+        if not admin or not security.verify_password(current, admin["password_hash"]):
+            st.error("The current password is incorrect.")
+        elif len(new1) < 8:
+            st.error("The new password must be at least 8 characters.")
+        elif new1 != new2:
+            st.error("The new passwords do not match.")
+        else:
+            repo.set_admin_password(db, user, security.hash_password(new1))
+            st.success("Password changed.")

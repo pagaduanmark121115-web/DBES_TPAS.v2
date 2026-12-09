@@ -1,0 +1,170 @@
+"""Public student page: verify email, then rate the teacher (Form 6)."""
+from __future__ import annotations
+
+import secrets
+
+import streamlit as st
+
+import form6
+import mailer
+import repo
+import security
+
+
+def render(db, token):
+    st.title("Student Evaluation of Teachers")
+    st.caption("TPAS Form 6")
+
+    ev = repo.get_evaluation_by_token(db, token)
+    if not ev:
+        st.error("This evaluation link is not valid. Please check the link or QR "
+                 "code you were given.")
+        return
+    if not ev["is_open"]:
+        st.warning("This evaluation is closed. Thank you.")
+        return
+
+    lines = [f"**Teacher:** {ev['teacher_name']}", f"**School:** {ev['school']}"]
+    lines.append(f"**Subject:** {ev['subjects']}")
+    lines.append(f"**SY:** {ev['sy']}")
+    st.markdown("  \n".join(lines))
+
+    def key(name):
+        return f"{name}_{token}"
+
+    if st.session_state.get(key("done")):
+        st.success("Thank you! Your evaluation has been submitted.")
+        return
+
+    voter = st.session_state.get(key("voter"))
+    if not voter:
+        _verify_step(db, ev, key)
+    else:
+        _form_step(db, ev, voter, key)
+
+
+# --------------------------------------------------------- step 1: email ----
+def _verify_step(db, ev, key):
+    st.info(
+        "To make sure each student rates a teacher only once, please verify your "
+        "email address. Your email is **not saved** with your answers, and your "
+        "teacher will never see who rated them."
+    )
+    email = st.text_input("Your email address", key=key("email_in"))
+    pepper = repo.get_pepper(db)
+
+    if st.button("Send verification code", key=key("send")):
+        normalized = security.normalize_email(email)
+        if not normalized:
+            st.error("Please enter a valid email address.")
+        else:
+            voter = security.voter_hash(pepper, normalized, ev["id"])
+            if repo.has_submitted(db, ev["id"], voter):
+                st.warning("This email address has already been used to evaluate "
+                           "this teacher. Each student can rate a teacher only once.")
+            else:
+                code = f"{secrets.randbelow(10**6):06d}"
+                try:
+                    repo.create_otp(db, ev["id"], voter, code, pepper)
+                except repo.RateLimited:
+                    st.error("Too many codes were requested. Please wait about "
+                             "15 minutes and try again.")
+                else:
+                    _deliver_code(email.strip(), code, ev, voter, key)
+
+    pending = st.session_state.get(key("pending"))
+    if pending:
+        code_in = st.text_input("Enter the 6-digit code sent to your email",
+                                max_chars=6, key=key("code_in"))
+        if st.button("Verify", key=key("verify")):
+            result = repo.verify_otp(db, ev["id"], pending, code_in, pepper)
+            if result == "ok":
+                st.session_state[key("voter")] = pending
+                st.session_state.pop(key("pending"), None)
+                st.rerun()
+            elif result == "bad":
+                st.error("That code is not correct. Please try again.")
+            elif result == "locked":
+                st.error("Too many wrong attempts. Please request a new code.")
+            else:
+                st.error("That code has expired. Please request a new code.")
+
+
+def _deliver_code(address, code, ev, voter, key):
+    if mailer.dev_show_code():
+        st.session_state[key("pending")] = voter
+        st.warning(f"TESTING MODE - your code is {code}")
+        return
+    try:
+        mailer.send_code(address, code, ev["teacher_name"])
+    except mailer.MailNotConfigured:
+        st.error("The email service is not set up yet. Please inform HR.")
+    except Exception:
+        st.error("The verification email could not be sent. Please check the "
+                 "address and try again, or inform HR.")
+    else:
+        st.session_state[key("pending")] = voter
+        st.success("A 6-digit code was sent to your email. It is valid for 10 "
+                   "minutes. (Check your spam folder if you do not see it.)")
+
+
+# --------------------------------------------------------- step 2: form ----
+def _form_step(db, ev, voter, key):
+    st.success("Email verified.")
+    st.markdown(
+        "Indicate agreement or disagreement with each of the following statements "
+        "using this scale:  \n"
+        + " &nbsp;·&nbsp; ".join(f"**{v}** - {label}" for v, label in form6.SCALE)
+    )
+
+    with st.form(key("form6")):
+        answers = _render_items(key)
+
+        st.subheader(form6.COMMENT_HEADING)
+        c_strategy = st.text_area("Teaching Strategy", max_chars=1500,
+                                  key=key("c_strategy"))
+        c_classroom = st.text_area("Classroom Management", max_chars=1500,
+                                   key=key("c_classroom"))
+        submitted = st.form_submit_button("Submit evaluation", type="primary")
+
+    if not submitted:
+        return
+    missing = [no for no in range(1, form6.N_ITEMS + 1) if answers.get(no) is None]
+    if missing:
+        st.error("Please rate every item. Not yet answered: "
+                 + ", ".join(str(n) for n in missing))
+        return
+    scores = [answers[no] for no in range(1, form6.N_ITEMS + 1)]
+    try:
+        repo.submit_response(db, ev["id"], voter, scores, c_strategy, c_classroom)
+    except repo.AlreadySubmitted:
+        st.warning("You have already evaluated this teacher.")
+        st.session_state[key("done")] = True
+        st.rerun()
+    except repo.EvaluationClosed:
+        st.error("This evaluation was just closed.")
+    except Exception:
+        st.error("Your evaluation could not be saved. Please try again.")
+    else:
+        st.session_state[key("done")] = True
+        st.rerun()
+
+
+def _render_items(key):
+    """Draws the 28 rating items (must be called inside the st.form)."""
+    answers = {}
+    no = 0
+    for sec in form6.SECTIONS:
+        st.subheader(f"{sec['code']}. {sec['title'].title()}")
+        st.caption("The teacher…")
+        for text in sec["items"]:
+            no += 1
+            answers[no] = st.radio(
+                f"{no}. {text}",
+                options=[v for v, _l in form6.SCALE],
+                index=None,
+                horizontal=True,
+                format_func=lambda v: f"{v} - {form6.SCALE_LABELS[v]}",
+                key=key(f"q{no}"),
+            )
+    return answers
