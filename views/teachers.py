@@ -10,8 +10,24 @@ import form6
 import repo
 
 
+def _detect_base_url():
+    """The address the administrator is currently using, e.g.
+    http://localhost:8501 or https://your-app.streamlit.app"""
+    try:
+        headers = st.context.headers
+        host = headers.get("Host") or headers.get("host")
+        if not host:
+            return ""
+        proto = headers.get("X-Forwarded-Proto") or (
+            "http" if host.startswith(("localhost", "127.0.0.1")) else "https")
+        return f"{proto.split(',')[0].strip()}://{host}"
+    except Exception:
+        return ""
+
+
 def build_link(db, token):
-    base = repo.get_setting(db, "base_url", "").strip().rstrip("/")
+    base = repo.get_setting(db, "base_url", "").strip() or _detect_base_url()
+    base = base.rstrip("/")
     return f"{base}/?t={token}" if base else f"?t={token}"
 
 
@@ -31,8 +47,9 @@ def render(db):
     evaluations = repo.list_evaluations(db)
 
     if not repo.get_setting(db, "base_url", "").strip():
-        st.warning("Set your app's web address under **Settings** so the links "
-                   "below are complete.")
+        st.info("Links are built from the address you are using right now. "
+                "Students can only open them if this app is deployed online. "
+                "To always use a fixed address, set it under **Settings**.")
 
     with st.expander("Add a teacher", expanded=not evaluations):
         with st.form("add_teacher", clear_on_submit=True):
@@ -42,8 +59,9 @@ def render(db):
                 "Subject (shown to students; one link per subject, results are "
                 "pooled across all sections)")
             sections = st.text_input(
-                "Section(s) handled (optional, for your own reference only - "
-                "never shown to students, teachers or in reports)")
+                "Section(s) handled, separated by commas (students tick their own "
+                "section from this list; used only to count respondents per "
+                "section, never shown in reports)")
             sy = st.text_input("School year (SY)",
                                value=repo.get_setting(db, "default_sy",
                                                       form6.default_sy()))
@@ -106,7 +124,7 @@ def render(db):
                    if ev["school"] in form6.DBES_SCHOOLS else 0)
             school = st.selectbox("School", form6.DBES_SCHOOLS, index=idx)
             subjects = st.text_input("Subject", value=ev["subjects"])
-            sections = st.text_input("Section(s) handled (internal only)",
+            sections = st.text_input("Section(s) handled, separated by commas",
                                      value=ev["sections"])
             sy = st.text_input("School year (SY)", value=ev["sy"])
             save = st.form_submit_button("Save changes")

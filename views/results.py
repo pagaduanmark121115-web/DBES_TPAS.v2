@@ -59,6 +59,13 @@ def render(db):
     m2.metric("Overall mean", _fmt(res["overall_mean"]))
     m3.metric("Interpretation", res["overall_interpretation"])
 
+    counts = repo.section_counts(db, ev)
+    if counts:
+        st.markdown("**Respondents per section** (for your checking only; "
+                    "not included in the report)")
+        st.dataframe(pd.DataFrame(counts, columns=["Section", "Respondents"]),
+                     hide_index=True)
+
     st.markdown("**Mean per section**")
     st.dataframe(pd.DataFrame([
         {"Section": f"{s['code']}. {s['title'].title()}", "Mean": _fmt(s["mean"]),
