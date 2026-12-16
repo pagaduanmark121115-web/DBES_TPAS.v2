@@ -41,6 +41,7 @@ SCHEMA = [
         subjects TEXT NOT NULL DEFAULT '',
         sections TEXT NOT NULL DEFAULT '',
         sy TEXT NOT NULL,
+        level TEXT NOT NULL DEFAULT '',
         is_open INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
     )""",
@@ -202,6 +203,10 @@ def _migrate(db):
         db.query("SELECT section FROM submissions LIMIT 1")
     except Exception:
         db.execute("ALTER TABLE submissions ADD COLUMN section TEXT NOT NULL DEFAULT ''")
+    try:
+        db.query("SELECT level FROM evaluations LIMIT 1")
+    except Exception:
+        db.execute("ALTER TABLE evaluations ADD COLUMN level TEXT NOT NULL DEFAULT ''")
 
 
 def make_db(url=None, token=None, local_path="dbes_tpas_local.db"):

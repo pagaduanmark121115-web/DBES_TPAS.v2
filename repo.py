@@ -87,46 +87,60 @@ def set_admin_password(db, username, password_hash):
 
 
 # ----------------------------------------------------------- evaluations ----
-def create_evaluation(db, teacher_name, school, subjects, sections, sy):
+def _check_level(level):
+    if level and level not in form6.LEVELS:
+        raise ValueError("Please choose Junior High School, Senior High School "
+                         "or College.")
+
+
+def create_evaluation(db, teacher_name, school, subjects, sections, sy, level=""):
     teacher_name = " ".join(teacher_name.split())
     subjects = " ".join(subjects.split())
     sy = sy.strip()
     if not teacher_name or not subjects or not sy:
         raise ValueError("Teacher name, subject and school year are required.")
+    _check_level(level)
     dupes = db.query(
         "SELECT id FROM evaluations WHERE lower(teacher_name)=lower(?) "
-        "AND lower(subjects)=lower(?) AND school=? AND sy=?",
-        (teacher_name, subjects, school, sy))
+        "AND lower(subjects)=lower(?) AND school=? AND sy=? AND level=?",
+        (teacher_name, subjects, school, sy, level))
     if dupes:
         raise ValueError("This teacher already has an evaluation link for that "
                          "subject, school and school year.")
     token = secrets.token_urlsafe(8)
     eid = db.insert(
         "INSERT INTO evaluations (token, teacher_name, school, subjects, sections, "
-        "sy, is_open, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
-        (token, teacher_name, school, subjects.strip(), sections.strip(), sy,
+        "sy, level, is_open, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
+        (token, teacher_name, school, subjects.strip(), sections.strip(), sy, level,
          datetime.now().isoformat(timespec="seconds")),
     )
     return eid, token
 
 
-def update_evaluation(db, evaluation_id, teacher_name, school, subjects, sections, sy):
+def update_evaluation(db, evaluation_id, teacher_name, school, subjects, sections, sy,
+                      level=None):
+    """level=None keeps the current level."""
     teacher_name = " ".join(teacher_name.split())
     subjects = " ".join(subjects.split())
     sy = sy.strip()
     if not teacher_name or not subjects or not sy:
         raise ValueError("Teacher name, subject and school year are required.")
+    if level is None:
+        level = db.query("SELECT level FROM evaluations WHERE id=?",
+                         (evaluation_id,))[0]["level"]
+    _check_level(level)
     dupes = db.query(
         "SELECT id FROM evaluations WHERE lower(teacher_name)=lower(?) "
-        "AND lower(subjects)=lower(?) AND school=? AND sy=? AND id<>?",
-        (teacher_name, subjects, school, sy, evaluation_id))
+        "AND lower(subjects)=lower(?) AND school=? AND sy=? AND level=? AND id<>?",
+        (teacher_name, subjects, school, sy, level, evaluation_id))
     if dupes:
         raise ValueError("Another evaluation already exists for that teacher, "
                          "subject, school and school year.")
     db.execute(
         "UPDATE evaluations SET teacher_name=?, school=?, subjects=?, sections=?, "
-        "sy=? WHERE id=?",
-        (teacher_name, school, subjects.strip(), sections.strip(), sy, evaluation_id),
+        "sy=?, level=? WHERE id=?",
+        (teacher_name, school, subjects.strip(), sections.strip(), sy, level,
+         evaluation_id),
     )
 
 
@@ -134,7 +148,7 @@ def list_evaluations(db):
     return db.query(
         "SELECT e.*, (SELECT COUNT(*) FROM responses r WHERE r.evaluation_id=e.id) "
         "AS response_count FROM evaluations e "
-        "ORDER BY e.sy DESC, e.school, e.teacher_name, e.subjects")
+        "ORDER BY e.sy DESC, e.level, e.school, e.teacher_name, e.subjects")
 
 
 def section_options(ev):

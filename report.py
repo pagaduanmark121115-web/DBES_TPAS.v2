@@ -50,6 +50,7 @@ def build_report(ev, res) -> bytes:
     info = [
         ("Teacher", ev["teacher_name"]),
         ("School", ev["school"]),
+        ("Level", ev.get("level") or "-"),
         ("Subject", ev.get("subjects") or "-"),
         ("School year", ev["sy"]),
         ("Number of student respondents (all sections)", res["n"]),

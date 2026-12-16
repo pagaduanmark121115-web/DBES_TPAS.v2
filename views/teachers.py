@@ -55,6 +55,7 @@ def render(db):
         with st.form("add_teacher", clear_on_submit=True):
             name = st.text_input("Teacher's full name")
             school = st.selectbox("School", form6.DBES_SCHOOLS)
+            level = st.selectbox("Level", form6.LEVELS)
             subjects = st.text_input(
                 "Subject (shown to students; one link per subject, results are "
                 "pooled across all sections)")
@@ -68,7 +69,8 @@ def render(db):
             go = st.form_submit_button("Create evaluation link")
         if go:
             try:
-                repo.create_evaluation(db, name, school, subjects, sections, sy)
+                repo.create_evaluation(db, name, school, subjects, sections, sy,
+                                       level)
             except ValueError as exc:
                 st.error(str(exc))
             else:
@@ -80,7 +82,8 @@ def render(db):
         return
 
     df = pd.DataFrame([
-        {"Teacher": e["teacher_name"], "School": e["school"], "SY": e["sy"],
+        {"Teacher": e["teacher_name"], "Level": e["level"] or "(not set)",
+         "School": e["school"], "SY": e["sy"],
          "Subject": e["subjects"], "Section(s) (internal)": e["sections"],
          "Responses": e["response_count"],
          "Status": "Open" if e["is_open"] else "Closed"}
@@ -89,7 +92,8 @@ def render(db):
     st.dataframe(df, hide_index=True, use_container_width=True)
 
     st.subheader("Manage one teacher")
-    labels = {e["id"]: f"{e['teacher_name']} - {e['subjects']} - {e['school']} - "
+    labels = {e["id"]: f"{e['teacher_name']} - {e['subjects']} - "
+                       f"{e['level'] or 'level not set'} - {e['school']} - "
                        f"SY {e['sy']}" for e in evaluations}
     chosen = st.selectbox("Teacher", options=list(labels), format_func=labels.get)
     ev = next(e for e in evaluations if e["id"] == chosen)
@@ -123,6 +127,9 @@ def render(db):
             idx = (form6.DBES_SCHOOLS.index(ev["school"])
                    if ev["school"] in form6.DBES_SCHOOLS else 0)
             school = st.selectbox("School", form6.DBES_SCHOOLS, index=idx)
+            lv_idx = (form6.LEVELS.index(ev["level"])
+                      if ev["level"] in form6.LEVELS else 0)
+            level = st.selectbox("Level", form6.LEVELS, index=lv_idx)
             subjects = st.text_input("Subject", value=ev["subjects"])
             sections = st.text_input("Section(s) handled, separated by commas",
                                      value=ev["sections"])
@@ -131,7 +138,7 @@ def render(db):
         if save:
             try:
                 repo.update_evaluation(db, ev["id"], name, school, subjects,
-                                       sections, sy)
+                                       sections, sy, level)
             except ValueError as exc:
                 st.error(str(exc))
             else:

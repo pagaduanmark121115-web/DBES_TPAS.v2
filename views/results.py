@@ -1,4 +1,4 @@
-"""Admin page: Form 6 results per teacher, with the Word report."""
+"""Admin page: Form 6 results per teacher, grouped by level, with Word report."""
 from __future__ import annotations
 
 import pandas as pd
@@ -7,6 +7,8 @@ import streamlit as st
 import form6
 import repo
 import report
+
+NOT_SET = "Not yet assigned"
 
 
 def _fmt(mean):
@@ -24,12 +26,38 @@ def render(db):
         return
     all_responses = repo.fetch_all_responses(db)
 
+    groups = [(lvl, [e for e in evaluations if e["level"] == lvl])
+              for lvl in form6.LEVELS]
+    unassigned = [e for e in evaluations if e["level"] not in form6.LEVELS]
+    if unassigned:
+        groups.append((NOT_SET, unassigned))
+
+    tabs = st.tabs([f"{name} ({len(items)})" for name, items in groups])
+    for i, (tab, (name, items)) in enumerate(zip(tabs, groups)):
+        with tab:
+            _render_group(db, name, items, all_responses, f"lvl{i}")
+
+
+def _render_group(db, name, items, all_responses, prefix):
+    if name == NOT_SET:
+        st.warning("These teachers have no level yet. Open **Teacher evaluations**, "
+                   "choose the teacher, and under **Edit details** pick Junior High "
+                   "School, Senior High School or College.")
+    if not items:
+        st.info(f"No teachers added yet for {name}.")
+        return
+
+    total = sum(len(all_responses.get(e["id"], [])) for e in items)
+    s1, s2 = st.columns(2)
+    s1.metric("Teachers", len(items))
+    s2.metric("Responses", total)
+
     c1, c2 = st.columns(2)
-    schools = ["All schools"] + sorted({e["school"] for e in evaluations})
-    sys_ = ["All school years"] + sorted({e["sy"] for e in evaluations}, reverse=True)
-    school_f = c1.selectbox("School", schools)
-    sy_f = c2.selectbox("School year", sys_)
-    shown = [e for e in evaluations
+    schools = ["All schools"] + sorted({e["school"] for e in items})
+    sys_ = ["All school years"] + sorted({e["sy"] for e in items}, reverse=True)
+    school_f = c1.selectbox("School", schools, key=f"{prefix}_school")
+    sy_f = c2.selectbox("School year", sys_, key=f"{prefix}_sy")
+    shown = [e for e in items
              if (school_f == "All schools" or e["school"] == school_f)
              and (sy_f == "All school years" or e["sy"] == sy_f)]
     if not shown:
@@ -39,8 +67,9 @@ def render(db):
     rows = []
     for e in shown:
         res = form6.compute_results(all_responses.get(e["id"], []))
-        rows.append({"Teacher": e["teacher_name"], "Subject": e["subjects"], "School": e["school"],
-                     "SY": e["sy"], "Respondents": res["n"],
+        rows.append({"Teacher": e["teacher_name"], "Subject": e["subjects"],
+                     "School": e["school"], "SY": e["sy"],
+                     "Respondents": res["n"],
                      "Overall mean": _fmt(res["overall_mean"]),
                      "Interpretation": res["overall_interpretation"]})
     st.subheader("All teachers (per subject, all sections pooled)")
@@ -49,7 +78,8 @@ def render(db):
     st.subheader("One teacher in detail")
     labels = {e["id"]: f"{e['teacher_name']} - {e['subjects']} - {e['school']} - "
                        f"SY {e['sy']}" for e in shown}
-    chosen = st.selectbox("Teacher", options=list(labels), format_func=labels.get)
+    chosen = st.selectbox("Teacher", options=list(labels), format_func=labels.get,
+                          key=f"{prefix}_teacher")
     ev = next(e for e in shown if e["id"] == chosen)
     res = form6.compute_results(all_responses.get(ev["id"], []))
 
@@ -98,6 +128,7 @@ def render(db):
                    .replace(" ", "_")),
         mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         type="primary",
+        key=f"{prefix}_download",
     )
 
     with st.expander("How the verbal interpretation is set"):
@@ -105,4 +136,3 @@ def render(db):
             {"Scale": f"{v} - {label}", "Range of mean": f"{lo:.2f} - {hi:.2f}"}
             for (v, label), (lo, hi, _l) in zip(form6.SCALE, form6.INTERPRETATION)
         ]), hide_index=True)
-        

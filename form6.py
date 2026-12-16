@@ -239,6 +239,8 @@ def default_sy(today=None):
     return f"{start}-{start + 1}"
 
 
+LEVELS = ["Junior High School", "Senior High School", "College"]
+
 DBES_SCHOOLS = [
     "Saint Louis College of Solano, Inc.",
     "Saint Mary's School of Dupax, Inc.",
