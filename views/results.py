@@ -99,6 +99,19 @@ def _render_group(db, name, items, all_responses, prefix):
         st.dataframe(pd.DataFrame(counts, columns=["Section", "Respondents"]),
                      hide_index=True)
 
+    with st.expander("Students who completed this evaluation (for clearance)"):
+        names = repo.clearance_list(db, ev["id"])
+        st.caption("For HR only, in alphabetical order. Names are not linked to "
+                   "ratings or comments and are not in the Word report.")
+        df_names = pd.DataFrame(names, columns=["Student name", "Section"])
+        st.dataframe(df_names, hide_index=True, use_container_width=True)
+        st.download_button(
+            "Download this list (CSV)",
+            data=df_names.to_csv(index=False).encode("utf-8-sig"),
+            file_name=f"Clearance_{ev['teacher_name']}_{ev['subjects']}_{ev['sy']}.csv"
+                      .replace(" ", "_"),
+            mime="text/csv", key=f"{prefix}_clearance_csv")
+
     st.markdown("**Mean per section**")
     st.dataframe(pd.DataFrame([
         {"Section": f"{s['code']}. {s['title'].title()}", "Mean": _fmt(s["mean"]),

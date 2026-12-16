@@ -147,6 +147,12 @@ def _form_step(db, ev, voter, key):
 
     options = repo.section_options(ev)
     with st.form(key("form6")):
+        student_name = st.text_input("Your full name (required)",
+                                     key=key("student_name"), max_chars=80)
+        st.caption("Your name is used only by HR to confirm that you completed "
+                   "this evaluation when your clearance is signed at the end of "
+                   "the school year. It is not shown to your teacher and it is "
+                   "not attached to your ratings or comments.")
         section = None
         if options:
             section = st.radio(
@@ -166,6 +172,10 @@ def _form_step(db, ev, voter, key):
         submitted = st.form_submit_button("Submit evaluation", type="primary")
 
     if not submitted:
+        return
+    name_ok, name_value = form6.check_student_name(student_name)
+    if not name_ok:
+        st.error(name_value)
         return
     if options and section is None:
         st.error("Please choose your section.")
@@ -188,7 +198,7 @@ def _form_step(db, ev, voter, key):
     scores = [answers[no] for no in range(1, form6.N_ITEMS + 1)]
     try:
         repo.submit_response(db, ev["id"], voter, scores, c_strategy, c_classroom,
-                             section=section or "")
+                             section=section or "", student_name=name_value)
     except repo.AlreadySubmitted:
         st.warning("You have already evaluated this teacher.")
         st.session_state[key("done")] = True

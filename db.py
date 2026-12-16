@@ -52,6 +52,7 @@ SCHEMA = [
         voter_hash TEXT NOT NULL,
         submitted_on TEXT NOT NULL,
         section TEXT NOT NULL DEFAULT '',
+        student_name TEXT NOT NULL DEFAULT '',
         UNIQUE (evaluation_id, voter_hash)
     )""",
     # The anonymous answers: JSON list of 28 scores + verbatim comments.
@@ -170,10 +171,12 @@ class TursoDB:
         results = []
         for res in resp.json()["results"][:-1]:
             if res.get("type") == "error":
-                message = res.get("error", {}).get("message", "Turso error")
-                if "constraint" in message.lower():
+                err = res.get("error", {})
+                message = err.get("message", "Turso error")
+                code = str(err.get("code", ""))
+                if "constraint failed" in message.lower() or "CONSTRAINT" in code.upper():
                     raise IntegrityError(message)
-                raise RuntimeError(message)
+                raise RuntimeError(f"{code} {message}".strip())
             results.append(res["response"]["result"])
         return results
 
@@ -204,9 +207,19 @@ def _migrate(db):
     except Exception:
         db.execute("ALTER TABLE submissions ADD COLUMN section TEXT NOT NULL DEFAULT ''")
     try:
+        db.query("SELECT student_name FROM submissions LIMIT 1")
+    except Exception:
+        db.execute("ALTER TABLE submissions ADD COLUMN student_name TEXT NOT NULL DEFAULT ''")
+    try:
         db.query("SELECT level FROM evaluations LIMIT 1")
     except Exception:
         db.execute("ALTER TABLE evaluations ADD COLUMN level TEXT NOT NULL DEFAULT ''")
+
+
+def ensure_schema(db):
+    """Creates missing tables and adds newer columns. Safe to run many times."""
+    db.init_schema()
+    _migrate(db)
 
 
 def make_db(url=None, token=None, local_path="dbes_tpas_local.db"):

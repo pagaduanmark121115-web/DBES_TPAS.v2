@@ -11,9 +11,12 @@ st.set_page_config(page_title="DBES TPAS Form 6", page_icon="\U0001F4DD",
 import auth  # noqa: E402
 import db as dbmod  # noqa: E402
 import styles  # noqa: E402
-from views import evaluate, results, settings_page, teachers  # noqa: E402
+from views import clearance, evaluate, results, settings_page, teachers  # noqa: E402
 
 database = dbmod.get_db()
+if not st.session_state.get("_schema_checked"):
+    dbmod.ensure_schema(database)  # adds new columns after an update
+    st.session_state["_schema_checked"] = True
 
 token = st.query_params.get("t")
 styles.inject(student=bool(token))
@@ -27,6 +30,7 @@ if not auth.admin_gate(database):
 PAGES = {
     "Teacher evaluations": teachers.render,
     "Results": results.render,
+    "Clearance check": clearance.render,
     "Settings": settings_page.render,
 }
 with st.sidebar:
@@ -37,4 +41,8 @@ with st.sidebar:
         auth.logout()
         st.rerun()
 
-PAGES[choice](database)
+try:
+    PAGES[choice](database)
+except Exception as exc:  # shown to the administrator only
+    st.error(f"Something went wrong: {type(exc).__name__}: {exc}")
+    st.caption("Send a screenshot of this message to your developer.")

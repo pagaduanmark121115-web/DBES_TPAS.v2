@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 import secrets
 import time
@@ -224,9 +225,10 @@ def verify_otp(db, evaluation_id, voter, code, pepper, now=None):
 
 # ------------------------------------------------------------- responses ----
 def submit_response(db, evaluation_id, voter, scores, comment_strategy="",
-                    comment_classroom="", section=""):
-    """Record one student's Form 6. The submission marker (who) and the
-    answers (what) are stored in separate, unlinked rows."""
+                    comment_classroom="", section="", student_name=""):
+    """Record one student's Form 6. The submission marker (who, with the name
+    used for clearance) and the answers (what) are stored in separate,
+    unlinked rows: the name is never stored with the ratings or comments."""
     if not form6.valid_scores(scores):
         raise ValueError("All 28 items must be rated from 1 to 5.")
     ev = db.query("SELECT is_open, sections FROM evaluations WHERE id=?",
@@ -239,11 +241,13 @@ def submit_response(db, evaluation_id, voter, scores, comment_strategy="",
         raise ValueError("Please choose your section.")
     if not options:
         section = ""
+    student_name = " ".join((student_name or "").split())
     today = date.today().isoformat()
     try:
         sub_id = db.insert(
             "INSERT INTO submissions (evaluation_id, voter_hash, submitted_on, "
-            "section) VALUES (?, ?, ?, ?)", (evaluation_id, voter, today, section))
+            "section, student_name) VALUES (?, ?, ?, ?, ?)",
+            (evaluation_id, voter, today, section, student_name))
     except dbmod.IntegrityError as exc:
         raise AlreadySubmitted() from exc
     try:
@@ -275,10 +279,18 @@ def _parse(row):
     return row
 
 
+def _shuffled(rows, seed):
+    """Fixed shuffle per evaluation, so the order of the comments cannot be
+    matched with the order in which students submitted (and signed in)."""
+    rows = list(rows)
+    random.Random(f"dbes-tpas-{seed}").shuffle(rows)
+    return rows
+
+
 def fetch_responses(db, evaluation_id):
     rows = db.query("SELECT * FROM responses WHERE evaluation_id=? ORDER BY id",
                     (evaluation_id,))
-    return [_parse(r) for r in rows]
+    return _shuffled((_parse(r) for r in rows), evaluation_id)
 
 
 def fetch_all_responses(db):
@@ -286,4 +298,26 @@ def fetch_all_responses(db):
     grouped = {}
     for row in db.query("SELECT * FROM responses ORDER BY id"):
         grouped.setdefault(row["evaluation_id"], []).append(_parse(row))
-    return grouped
+    return {eid: _shuffled(rows, eid) for eid, rows in grouped.items()}
+
+
+def clearance_list(db, evaluation_id):
+    """[(student name, section)] of students who completed this evaluation,
+    in alphabetical order (never in submission order)."""
+    rows = db.query("SELECT student_name, section FROM submissions "
+                    "WHERE evaluation_id=? ORDER BY lower(student_name), section",
+                    (evaluation_id,))
+    return [(r["student_name"] or "(no name recorded)", r["section"]) for r in rows]
+
+
+def find_student(db, text):
+    """Which evaluations has a student (searched by part of the name) completed?"""
+    text = " ".join((text or "").split()).lower()
+    if len(text) < 2:
+        return []
+    like = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    return db.query(
+        "SELECT s.student_name, s.section, e.teacher_name, e.subjects, e.level, "
+        "e.school, e.sy FROM submissions s JOIN evaluations e "
+        "ON e.id=s.evaluation_id WHERE lower(s.student_name) LIKE ? ESCAPE '\\' "
+        "ORDER BY lower(s.student_name), e.sy, e.level, e.teacher_name", (like,))

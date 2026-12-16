@@ -232,6 +232,22 @@ def check_comment(text):
     return True, ""
 
 
+NAME_HELP = ("Please type your full name (first name and last name), "
+             "for example: Juan Dela Cruz")
+_NAME_RE = re.compile(r"^[^\W\d_]+(?:[ .'\u2019-]+[^\W\d_]+)*\.?$")
+
+
+def check_student_name(name):
+    """Returns (ok, cleaned_name_or_message)."""
+    cleaned = " ".join((name or "").split())
+    words = cleaned.replace(".", " ").split()
+    if len(cleaned) < 5 or len(words) < 2 or not _NAME_RE.match(cleaned):
+        return False, NAME_HELP
+    if re.search(r"(.)\1{3,}", cleaned.lower()):
+        return False, NAME_HELP
+    return True, cleaned
+
+
 def default_sy(today=None):
     """School year such as '2026-2027' (a new SY starts in June)."""
     today = today or date.today()
