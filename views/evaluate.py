@@ -12,6 +12,29 @@ import repo
 import security
 
 
+STUDENT_NOTICE = [
+    "**Dear Students,**",
+    "As part of our continuous efforts to enhance the quality of education, you "
+    "are required to participate in the evaluation of your subject teachers. This "
+    "evaluation serves as a crucial tool in assessing instructional effectiveness "
+    "and improving teaching strategies.",
+    "Please be informed that completion of this evaluation is mandatory for the "
+    "signing of your clearance. To ensure full participation, we ask for your "
+    "name, and email records will be kept for reference. Rest assured that all "
+    "responses will remain strictly confidential. Your personal information will "
+    "never be used against you and will only be used for evaluation purposes.",
+    "We encourage you to provide honest and constructive feedback, as your "
+    "insights are essential in fostering a more effective learning environment.",
+    "We value your honest feedback and appreciate your participation.",
+]
+
+
+def _show_notice():
+    with st.container(border=True):
+        for paragraph in STUDENT_NOTICE:
+            st.markdown(paragraph)
+
+
 def render(db, token):
     st.title("Student Evaluation of Teachers")
     st.caption("TPAS Form 6")
@@ -37,6 +60,8 @@ def render(db, token):
         st.success("Thank you! Your evaluation has been submitted.")
         return
 
+    _show_notice()
+
     voter = st.session_state.get(key("voter"))
     if not voter:
         if repo.verification_required(db):
@@ -51,8 +76,9 @@ def render(db, token):
 def _email_only_step(db, ev, key):
     st.info(
         "Please type your email address. Each email address can evaluate a "
-        "teacher **only once**. Your email is **not saved** with your answers, "
-        "and your teacher will never see who rated them."
+        "teacher **only once**. Your email address and name are never attached "
+        "to your ratings or comments, and your teacher will never see who "
+        "rated them."
     )
     email = st.text_input("Your email address", key=key("email_in"))
     if st.button("Continue", key=key("continue")):
@@ -73,8 +99,8 @@ def _email_only_step(db, ev, key):
 def _verify_step(db, ev, key):
     st.info(
         "To make sure each student rates a teacher only once, please verify your "
-        "email address. Your email is **not saved** with your answers, and your "
-        "teacher will never see who rated them."
+        "email address. Your email address and name are never attached to your "
+        "ratings or comments, and your teacher will never see who rated them."
     )
     email = st.text_input("Your email address", key=key("email_in"))
     pepper = repo.get_pepper(db)
