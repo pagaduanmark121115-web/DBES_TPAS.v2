@@ -15,7 +15,7 @@ def _fmt(mean):
     return "-" if mean is None else f"{mean:.2f}"
 
 
-def _table(doc, header, rows, widths=None):
+def _table(doc, header, rows, widths=None, bold_last=False):
     table = doc.add_table(rows=1, cols=len(header))
     table.style = "Table Grid"
     for i, text in enumerate(header):
@@ -27,6 +27,10 @@ def _table(doc, header, rows, widths=None):
         cells = table.add_row().cells
         for i, text in enumerate(row):
             cells[i].text = str(text)
+    if bold_last:
+        for cell in table.rows[-1].cells:
+            for run in cell.paragraphs[0].runs:
+                run.bold = True
     if widths:
         for row in table.rows:
             for i, w in enumerate(widths):
@@ -62,12 +66,12 @@ def build_report(ev, res) -> bytes:
         p.add_run(f"{label}: ").bold = True
         p.add_run(str(value))
 
-    doc.add_heading("Summary of ratings", level=2)
+    doc.add_heading("Summary: mean per area", level=2)
     rows = [(f"{s['code']}. {s['title'].title()}", _fmt(s["mean"]), s["interpretation"])
             for s in res["sections"]]
     rows.append(("OVERALL MEAN", _fmt(res["overall_mean"]),
                  res["overall_interpretation"]))
-    _table(doc, ["Section", "Mean", "Verbal interpretation"], rows)
+    _table(doc, ["Area", "Mean", "Qualitative description"], rows, bold_last=True)
 
     doc.add_heading("Item ratings", level=2)
     for sec in res["sections"]:
@@ -77,8 +81,10 @@ def build_report(ev, res) -> bytes:
         item_rows = [(it["no"], f"The teacher {it['text']}", _fmt(it["mean"]),
                       it["interpretation"])
                      for it in res["items"] if it["section"] == sec["code"]]
-        item_rows.append(("", "Section mean", _fmt(sec["mean"]), sec["interpretation"]))
-        _table(doc, ["No.", "Item", "Mean", "Interpretation"], item_rows)
+        item_rows.append(("", f"AREA MEAN ({sec['code']})", _fmt(sec["mean"]),
+                          sec["interpretation"]))
+        _table(doc, ["No.", "Item", "Mean", "Qualitative description"], item_rows,
+               bold_last=True)
 
     doc.add_heading(form6.COMMENT_HEADING, level=2)
     for field, label in form6.COMMENT_FIELDS:
@@ -90,10 +96,13 @@ def build_report(ev, res) -> bytes:
         for text in comments:
             doc.add_paragraph(text, style="List Bullet")
 
-    doc.add_heading("Rating scale and interpretation", level=2)
-    legend = [(f"{v} - {label}", f"{lo:.2f} - {hi:.2f}", label)
-              for (v, label), (lo, hi, _l) in zip(form6.SCALE, form6.INTERPRETATION)]
-    _table(doc, ["Scale", "Range of mean", "Verbal interpretation"], legend)
+    doc.add_heading("Rating scale used by the students", level=2)
+    _table(doc, ["Rating", "Meaning"],
+           [(str(v), label) for v, label in form6.SCALE])
+
+    doc.add_heading("Rating equivalent and qualitative description", level=2)
+    _table(doc, ["Rating equivalent", "Qualitative description"],
+           [(text, label) for _low, text, label in form6.INTERPRETATION])
 
     p = doc.add_paragraph()
     p.paragraph_format.space_before = Pt(10)

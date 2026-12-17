@@ -1,7 +1,7 @@
 """TPAS Form 6 - Student Evaluation of Teachers.
 
 Holds the form content (verbatim from the TPAS Form 6 document), the rating
-scale, the verbal interpretation and the scoring logic. No Streamlit or
+scale, the qualitative description and the scoring logic. No Streamlit or
 database code lives here so it can be tested on its own.
 """
 from __future__ import annotations
@@ -19,23 +19,23 @@ SCALE = [
 ]
 SCALE_LABELS = dict(SCALE)
 
-# Verbal interpretation of a mean. Form 6 gives the five scale labels but no
-# score ranges, so these are the equal-interval ranges of the 1-5 scale.
+# Rating equivalent -> qualitative description of a mean (official DBES table).
+# (lowest mean in the band, text shown for the rating equivalent, description)
 INTERPRETATION = [
-    (4.21, 5.00, "Consistently"),
-    (3.41, 4.20, "Frequently"),
-    (2.61, 3.40, "Occasionally"),
-    (1.81, 2.60, "Rarely"),
-    (1.00, 1.80, "Very Rarely"),
+    (4.50, "4.50 - 5.00", "OUTSTANDING"),
+    (4.00, "4.00 - 4.49", "VERY SATISFACTORY"),
+    (3.50, "3.50 - 3.99", "SATISFACTORY"),
+    (3.00, "3.00 - 3.49", "NEEDS IMPROVEMENT"),
+    (0.00, "2.99 and below", "POOR"),
 ]
 
 
 def interpret(mean):
-    """Verbal interpretation for a mean score (None -> dash)."""
+    """Qualitative description for a mean score (None -> dash)."""
     if mean is None:
         return "-"
-    r = round(mean + 1e-9, 2)
-    for low, _high, label in INTERPRETATION:
+    r = round(mean + 1e-9, 2)  # means are read to two decimals
+    for low, _text, label in INTERPRETATION:
         if r >= low:
             return label
     return INTERPRETATION[-1][2]
@@ -140,7 +140,7 @@ def compute_results(responses):
 
     Each response is a dict with ``scores`` (list of 28 ints) and the two
     comment fields. Returns means per item, per section (A-D) and overall,
-    each with its verbal interpretation, plus every comment verbatim.
+    each with its qualitative description, plus every comment verbatim.
     """
     n = len(responses)
     sums = [0] * N_ITEMS

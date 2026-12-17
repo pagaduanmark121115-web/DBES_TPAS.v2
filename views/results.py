@@ -71,7 +71,7 @@ def _render_group(db, name, items, all_responses, prefix):
                      "School": e["school"], "SY": e["sy"],
                      "Respondents": res["n"],
                      "Overall mean": _fmt(res["overall_mean"]),
-                     "Interpretation": res["overall_interpretation"]})
+                     "Qualitative description": res["overall_interpretation"]})
     st.subheader("All teachers (per subject, all sections pooled)")
     st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
 
@@ -90,7 +90,7 @@ def _render_group(db, name, items, all_responses, prefix):
     m1, m2, m3 = st.columns(3)
     m1.metric("Respondents", res["n"])
     m2.metric("Overall mean", _fmt(res["overall_mean"]))
-    m3.metric("Interpretation", res["overall_interpretation"])
+    m3.metric("Qualitative description", res["overall_interpretation"])
 
     counts = repo.section_counts(db, ev)
     if counts:
@@ -112,17 +112,17 @@ def _render_group(db, name, items, all_responses, prefix):
                       .replace(" ", "_"),
             mime="text/csv", key=f"{prefix}_clearance_csv")
 
-    st.markdown("**Mean per section**")
+    st.markdown("**Mean per area**")
     st.dataframe(pd.DataFrame([
-        {"Section": f"{s['code']}. {s['title'].title()}", "Mean": _fmt(s["mean"]),
-         "Verbal interpretation": s["interpretation"]} for s in res["sections"]
+        {"Area": f"{s['code']}. {s['title'].title()}", "Mean": _fmt(s["mean"]),
+         "Qualitative description": s["interpretation"]} for s in res["sections"]
     ]), hide_index=True, use_container_width=True)
 
     with st.expander("Mean per item"):
         st.dataframe(pd.DataFrame([
-            {"No.": it["no"], "Section": it["section"],
+            {"No.": it["no"], "Area": it["section"],
              "Item": f"The teacher {it['text']}", "Mean": _fmt(it["mean"]),
-             "Interpretation": it["interpretation"]} for it in res["items"]
+             "Qualitative description": it["interpretation"]} for it in res["items"]
         ]), hide_index=True, use_container_width=True)
 
     st.markdown(f"**{form6.COMMENT_HEADING}** (verbatim)")
@@ -144,8 +144,8 @@ def _render_group(db, name, items, all_responses, prefix):
         key=f"{prefix}_download",
     )
 
-    with st.expander("How the verbal interpretation is set"):
+    with st.expander("Rating equivalent and qualitative description"):
         st.dataframe(pd.DataFrame([
-            {"Scale": f"{v} - {label}", "Range of mean": f"{lo:.2f} - {hi:.2f}"}
-            for (v, label), (lo, hi, _l) in zip(form6.SCALE, form6.INTERPRETATION)
+            {"Rating equivalent": text, "Qualitative description": label}
+            for _low, text, label in form6.INTERPRETATION
         ]), hide_index=True)
